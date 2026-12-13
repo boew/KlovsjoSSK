@@ -233,22 +233,42 @@ var KARTBILD = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDA
       info.textContent="Vill du få notiser? Tryck på Dela och välj \"Lägg till på hemskärmen\". Öppna sedan appen därifrån.";
       return;
     }
+    function visaMeddelande(t){ ruta.className="notis"; knapp.className="dold"; info.textContent=t; }
+    function felText(e){ return (e && e.message) ? e.message : String(e); }
+    /* Om OneSignal aldrig svarar (t.ex. skriptet blockeras) ska man ändå se något */
+    var vaktTimer = setTimeout(function(){
+      if(ruta.className.indexOf("dold")>-1){ visaMeddelande("Notiser kunde inte laddas. Kontrollera uppkopplingen och försök igen."); }
+    }, 8000);
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     OneSignalDeferred.push(async function(OneSignal){
-      await OneSignal.init({
-        appId: I.oneSignalAppId,
-        serviceWorkerPath: "KlovsjoSSK/push/onesignal/OneSignalSDKWorker.js",
-        serviceWorkerParam: { scope: "/KlovsjoSSK/push/onesignal/" }
-      });
-      if(!OneSignal.Notifications.isPushSupported()) return;
+      try {
+        await OneSignal.init({
+          appId: I.oneSignalAppId,
+          serviceWorkerPath: "KlovsjoSSK/push/onesignal/OneSignalSDKWorker.js",
+          serviceWorkerParam: { scope: "/KlovsjoSSK/push/onesignal/" }
+        });
+      } catch(e){ clearTimeout(vaktTimer); visaMeddelande("Notiser kunde inte startas: " + felText(e)); return; }
+      clearTimeout(vaktTimer);
+      if(!OneSignal.Notifications.isPushSupported()){
+        visaMeddelande("Den här enheten eller webbläsaren stöder inte notiser. På iPhone krävs iOS 16.4 eller nyare.");
+        return;
+      }
       var sub = OneSignal.User.PushSubscription;
       function uppdatera(){
         knapp.textContent = sub.optedIn ? "Stäng av notiser" : "Få notiser om nyheter";
       }
       knapp.onclick = async function(){
-        if(sub.optedIn){ await sub.optOut(); }
-        else { await sub.optIn(); }
-        info.textContent = Notification.permission==="denied" ? "Notiser är blockerade. Tillåt dem i telefonens eller webbläsarens inställningar." : "";
+        try {
+          if(sub.optedIn){ await sub.optOut(); }
+          else {
+            /* Tillståndsfrågan måste komma direkt från trycket (krav på iOS) */
+            await OneSignal.Notifications.requestPermission();
+            if(Notification.permission === "granted"){ await sub.optIn(); }
+          }
+          info.textContent = Notification.permission==="denied" ? "Notiser är blockerade. Tillåt dem i telefonens inställningar under Notiser." : "";
+        } catch(e){
+          info.textContent = "Något gick fel: " + felText(e);
+        }
         uppdatera();
       };
       sub.addEventListener("change", uppdatera);
