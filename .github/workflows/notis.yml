@@ -1,0 +1,63 @@
+name: Notis vid ny klubbnyhet
+
+on:
+  push:
+    branches: [main]
+    paths: [index.html]
+
+jobs:
+  notis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Skicka notis om texten har ändrats
+        env:
+          API_KEY: ${{ secrets.ONESIGNAL_API_KEY }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          cat > "$RUNNER_TEMP/notis.js" <<'JS'
+          const fs = require('fs');
+          const { execFileSync } = require('child_process');
+          const SIDA = 'https://boew.github.io/KlovsjoSSK/';
+
+          function las(html, namn) {
+            const m = html.match(new RegExp('^\\s*' + namn + '\\s*:\\s*("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')', 'm'));
+            return m ? { kod: m[0].trim(), text: new Function('return ' + m[1])().trim() } : { kod: '', text: '' };
+          }
+
+          (async () => {
+            const nu = fs.readFileSync('index.html', 'utf8');
+            const forr = execFileSync('git', ['show', process.env.BEFORE + ':index.html'], { encoding: 'utf8', maxBuffer: 20e6 });
+            const rubrik = las(nu, 'nyhetRubrik'), nyhet = las(nu, 'nyhetText');
+            const appId = las(nu, 'oneSignalAppId').text;
+
+            if (nyhet.text === las(forr, 'nyhetText').text) return console.log('Nyheten är oförändrad.');
+            if (!rubrik.text || !nyhet.text) return console.log('Nyhetsrutan är tom eller dold.');
+            if (!appId || !process.env.API_KEY) return console.log('App ID eller API-nyckel saknas.');
+
+            // Vänta tills den nya texten syns på sidan (högst ca 5 min)
+            for (let i = 0; i < 30; i++) {
+              const live = await (await fetch(SIDA + '?t=' + Date.now())).text();
+              if (live.includes(nyhet.kod)) break;
+              await new Promise(r => setTimeout(r, 10000));
+            }
+
+            const svar = await fetch('https://api.onesignal.com/notifications?c=push', {
+              method: 'POST',
+              headers: { 'Authorization': 'Key ' + process.env.API_KEY, 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                app_id: appId,
+                included_segments: ['Total Subscriptions'],
+                headings: { en: rubrik.text, sv: rubrik.text },
+                contents: { en: nyhet.text, sv: nyhet.text },
+                url: SIDA
+              })
+            });
+            const resultat = await svar.json();
+            console.log(svar.status, JSON.stringify(resultat));
+            if (!svar.ok || resultat.errors) process.exit(1);
+          })().catch(e => { console.error(e); process.exit(1); });
+          JS
+          node "$RUNNER_TEMP/notis.js"
