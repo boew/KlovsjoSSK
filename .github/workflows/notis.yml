@@ -49,7 +49,7 @@ jobs:
               headers: { 'Authorization': 'Key ' + process.env.API_KEY, 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 app_id: appId,
-                included_segments: ['Total Subscriptions'],
+                included_segments: ['Total Users'],
                 headings: { en: rubrik.text, sv: rubrik.text },
                 contents: { en: nyhet.text, sv: nyhet.text },
                 url: SIDA
