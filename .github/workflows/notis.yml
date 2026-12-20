@@ -3,7 +3,7 @@ name: Notis vid ny klubbnyhet
 on:
   push:
     branches: [main]
-    paths: [index.html]
+    paths: [nyhet.json]
 
 jobs:
   notis:
@@ -22,25 +22,27 @@ jobs:
           const { execFileSync } = require('child_process');
           const SIDA = 'https://jockas63.github.io/KlovsjoSSK/';
 
-          function las(html, namn) {
-            const m = html.match(new RegExp('^\\s*' + namn + '\\s*:\\s*("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')', 'm'));
-            return m ? { kod: m[0].trim(), text: new Function('return ' + m[1])().trim() } : { kod: '', text: '' };
-          }
+          const tolka = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
 
           (async () => {
-            const nu = fs.readFileSync('index.html', 'utf8');
-            const forr = execFileSync('git', ['show', process.env.BEFORE + ':index.html'], { encoding: 'utf8', maxBuffer: 20e6 });
-            const rubrik = las(nu, 'nyhetRubrik'), nyhet = las(nu, 'nyhetText');
-            const appId = las(nu, 'oneSignalAppId').text;
+            const nu = tolka(fs.readFileSync('nyhet.json', 'utf8')) || {};
+            let forr = null;
+            try {
+              forr = tolka(execFileSync('git', ['show', process.env.BEFORE + ':nyhet.json'], { encoding: 'utf8' }));
+            } catch (e) {}
+            const appId = (fs.readFileSync('index.html', 'utf8').match(/oneSignalAppId\s*:\s*"([^"]*)"/) || [])[1];
 
-            if (nyhet.text === las(forr, 'nyhetText').text) return console.log('Nyheten är oförändrad.');
-            if (!rubrik.text || !nyhet.text) return console.log('Nyhetsrutan är tom eller dold.');
+            if (!forr) return console.log('Första versionen av nyhet.json, ingen notis skickas.');
+            if (nu.text === forr.text) return console.log('Nyheten är oförändrad.');
+            if (!nu.rubrik || !nu.text) return console.log('Nyhetsrutan är tom eller dold.');
             if (!appId || !process.env.API_KEY) return console.log('App ID eller API-nyckel saknas.');
 
-            // Vänta tills den nya texten syns på sidan (högst ca 5 min)
+            // Vänta tills den nya texten finns publicerad (högst ca 5 min)
             for (let i = 0; i < 30; i++) {
-              const live = await (await fetch(SIDA + '?t=' + Date.now())).text();
-              if (live.includes(nyhet.kod)) break;
+              try {
+                const live = tolka(await (await fetch(SIDA + 'nyhet.json?t=' + Date.now())).text());
+                if (live && live.text === nu.text) break;
+              } catch (e) {}
               await new Promise(r => setTimeout(r, 10000));
             }
 
@@ -50,8 +52,8 @@ jobs:
               body: JSON.stringify({
                 app_id: appId,
                 included_segments: ['Total Users'],
-                headings: { en: rubrik.text, sv: rubrik.text },
-                contents: { en: nyhet.text, sv: nyhet.text },
+                headings: { en: nu.rubrik, sv: nu.rubrik },
+                contents: { en: nu.text, sv: nu.text },
                 url: SIDA
               })
             });
