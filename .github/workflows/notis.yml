@@ -20,7 +20,7 @@ jobs:
           cat > "$RUNNER_TEMP/notis.js" <<'JS'
           const fs = require('fs');
           const { execFileSync } = require('child_process');
-          const SIDA = 'https://boew.github.io/KlovsjoSSK/';
+          const SIDA = 'https://jockas63.github.io/KlovsjoSSK/';
 
           function las(html, namn) {
             const m = html.match(new RegExp('^\\s*' + namn + '\\s*:\\s*("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')', 'm'));
