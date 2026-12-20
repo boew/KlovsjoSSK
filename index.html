@@ -221,7 +221,31 @@ var KARTBILD = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDA
   }
   visa();
   startaNotiser();
-
+ /* Uppdatera nyhetsrutan när appen väcks eller startas (iPhone laddar inte om sidan själv) */
+  function hamtaNyhet(){
+    fetch(location.pathname + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function(r){ return r.text(); })
+      .then(function(html){
+        function las(n){
+          var m = html.match(new RegExp("^\\s*" + n + "\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"", "m"));
+          return m ? JSON.parse('"' + m[1] + '"') : null;
+        }
+        var rub = las("nyhetRubrik"), txt = las("nyhetText");
+        if(rub === null || txt === null) return;
+        if(rub){
+          $("nyhetsrubrik").textContent = rub;
+          $("nyhetstext").textContent = txt;
+          $("nyhetsruta").className = $("nyhetsruta").className.replace(" dold", "");
+        } else {
+          $("nyhetsruta").className += " dold";
+        }
+      })
+      .catch(function(){});
+  }
+  hamtaNyhet();
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "visible") hamtaNyhet();
+  });
   function startaNotiser(){
     if(!I.oneSignalAppId) return;
     var ruta=$("notisruta"), knapp=$("notisknapp"), info=$("notisinfo");
